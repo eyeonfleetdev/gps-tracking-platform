@@ -1,0 +1,5 @@
+{"timestamp":"2026-04-28T20:49:17.161Z","message":"Server running on port 5023"}
+{"timestamp":"2026-04-28T20:54:52.094Z","message":"Server running on port 5023"}
+{"timestamp":"2026-04-28T20:58:21.632Z","message":"Server running on port 5023"}
+{"timestamp":"2026-04-28T20:58:40.353Z","message":"Device connected","remote":"::ffff:127.0.0.1:62771"}
+{"timestamp":"2026-04-28T20:58:40.364Z","message":"Error parsing packet","error":"The value of \"offset\" is out of range. It must be >= 0 and <= 8. Received 9"}
