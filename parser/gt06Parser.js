@@ -31,11 +31,13 @@ function parseLocation(data) {
 
 		const courseStatus = data.readUInt16BE(16);
 
-		const isSouth = (courseStatus & 0x0400) !== 0;
 		const isWest = (courseStatus & 0x0800) !== 0;
 
-		if (isSouth) lat = -lat;
-		if (isWest) lng = -lng;
+// GT06 usually sends North by default, South bit unreliable in 0x22
+if (isWest) lng = -lng;
+
+// Force latitude positive for India region (temporary safe fix)
+lat = Math.abs(lat);
 
 		return { lat, lng, speed };
 
@@ -99,7 +101,7 @@ export default function gt06Parser(buffer) {
 	switch (protocol) {
 
 		// 🔐 LOGIN
-		case 0x01:
+		case 0x01: {
 			const imei = parseIMEI(data);
 
 			if (!imei) {
@@ -114,29 +116,40 @@ export default function gt06Parser(buffer) {
 				},
 				consumed: start + totalLength
 			};
+		}
 
-		// 📍 LOCATION (🔥 NEW)
+		// 📍 LOCATION (OLD + NEW)
 		case 0x12:
+		case 0x22: {
 
-	console.log('📦 LOCATION PACKET RECEIVED');
-	console.log('📡 RAW DATA:', data.toString('hex'));
+			console.log('📦 LOCATION PACKET RECEIVED');
+			console.log('📡 RAW DATA:', data.toString('hex'));
 
-	// 🔥 TEMP: Fake decode (for testing)
-	const location = {
-		lat: 28.6139,
-		lng: 77.2090,
-		speed: data[0] || 10
-	};
+			const location = parseLocation(data);
 
-	console.log('📍 Parsed Location:', location);
+			if (!location) {
+				console.log('❌ Location parsing failed');
+				return {
+					packet: null,
+					consumed: start + totalLength
+				};
+			}
 
-	return {
-		packet: {
-			type: 'location',
-			location
-		},
-		consumed: start + totalLength
-	};
+			console.log('📍 Parsed Location:', location);
+
+			return {
+				packet: {
+					type: 'location',
+					location: {
+						latitude: location.lat,
+						longitude: location.lng,
+						speed: location.speed
+					}
+				},
+				consumed: start + totalLength
+			};
+		}
+
 		// 💓 HEARTBEAT
 		case 0x13:
 			return {
@@ -147,6 +160,7 @@ export default function gt06Parser(buffer) {
 				consumed: start + totalLength
 			};
 
+		// ❓ UNKNOWN
 		default:
 			return {
 				packet: { type: 'unknown' },

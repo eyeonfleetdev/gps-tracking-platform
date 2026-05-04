@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-console.log("ENV TEST:", process.env.DB_USER);
+console.log("🌱 ENV TEST:", process.env.DB_USER);
 
 import net from 'net';
 import gt06Parser from './parser/gt06Parser.js';
@@ -11,7 +11,11 @@ const PORT = process.env.PORT || 5023;
 
 const server = net.createServer((socket) => {
 
-	console.log('✅ Device connected:', socket.remoteAddress);
+	console.log('==============================');
+	console.log('✅ Device connected');
+	console.log('IP:', socket.remoteAddress);
+	console.log('PORT:', socket.remotePort);
+	console.log('==============================');
 
 	socket.setKeepAlive(true);
 
@@ -19,7 +23,10 @@ const server = net.createServer((socket) => {
 
 	socket.on('data', async (data) => {
 
-		console.log('📥 RAW DATA:', data.toString('hex')); // 🔥 IMPORTANT DEBUG
+		console.log('--------------------------------');
+		console.log('📥 RAW DATA LENGTH:', data.length);
+		console.log('📥 RAW DATA HEX   :', data.toString('hex'));
+		console.log('--------------------------------');
 
 		buffer = Buffer.concat([buffer, data]);
 
@@ -30,32 +37,41 @@ const server = net.createServer((socket) => {
 				const result = gt06Parser(buffer);
 
 				if (!result || !result.packet) {
-					console.log('⚠️ No valid packet parsed');
+					console.log('⚠️ No valid packet parsed, waiting for more data...');
 					break;
 				}
 
 				const { packet, consumed } = result;
 
 				if (!consumed || consumed <= 0) {
-					console.log('⚠️ Invalid consumed length');
+					console.log('⚠️ Invalid consumed length, breaking loop');
 					break;
 				}
 
+				console.log('📦 Consumed bytes:', consumed);
+
 				buffer = buffer.slice(consumed);
 
-				console.log('📦 Parsed Packet:', packet.type);
+				console.log('📦 Packet Type:', packet.type);
 
 				switch (packet.type) {
 
 					// ================= LOGIN =================
 					case 'login':
+
 						socket.imei = packet.imei;
-						console.log('🔐 Login:', packet.imei);
+
+						console.log('🔐 LOGIN PACKET');
+						console.log('IMEI:', packet.imei);
 
 						await saveDevice(packet.imei);
-						console.log('✅ Device saved');
+						console.log('✅ Device saved to DB');
 
-						socket.write(packet.response);
+						if (packet.response) {
+							socket.write(packet.response);
+							console.log('📤 Sent LOGIN ACK');
+						}
+
 						break;
 
 					// ================= LOCATION =================
@@ -73,7 +89,10 @@ const server = net.createServer((socket) => {
 							break;
 						}
 
-						console.log('📍 Parsed Location:', socket.imei, packet.location);
+						console.log('📍 Parsed Location:', {
+							imei: socket.imei,
+							...packet.location
+						});
 
 						await saveLocation(socket.imei, packet.location);
 
@@ -83,34 +102,45 @@ const server = net.createServer((socket) => {
 
 					// ================= HEARTBEAT =================
 					case 'heartbeat':
-						console.log('💓 Heartbeat');
 
-						socket.write(packet.response);
+						console.log('💓 HEARTBEAT RECEIVED');
+
+						if (packet.response) {
+							socket.write(packet.response);
+							console.log('📤 Sent HEARTBEAT ACK');
+						}
+
 						break;
 
+					// ================= UNKNOWN =================
 					default:
-						console.log('⚠️ Unknown packet type');
+						console.log('⚠️ Unknown packet type:', packet.type);
 				}
 			}
 
 		} catch (err) {
-			console.error('❌ Parse Error:', err.message);
+			console.error('❌ Parse Error:', err);
 		}
 	});
 
 	socket.on('close', () => {
-		console.log('❌ Device disconnected');
+		console.log('❌ Device disconnected:', socket.remoteAddress);
 	});
 
 	socket.on('error', (err) => {
-		console.error('Socket error:', err.message);
+		console.error('❌ Socket error:', err.message);
 	});
 });
 
+// Server level errors
 server.on('error', (err) => {
-	console.error('Server error:', err.message);
+	console.error('❌ Server error:', err.message);
 });
 
-server.listen(PORT, () => {
+// Start server
+server.listen(PORT, '0.0.0.0', () => {
+	console.log('===================================');
 	console.log(`🚀 Server running on port ${PORT}`);
+	console.log('Listening on 0.0.0.0 (all interfaces)');
+	console.log('===================================');
 });
